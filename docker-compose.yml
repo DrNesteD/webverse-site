@@ -1,0 +1,57 @@
+services:
+  frontend:
+    build: ./frontend
+    ports: ["8088:80"]
+    depends_on: [backend, python-service, java-service]
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      PORT: 4000
+      MONGO_URI: mongodb://mongo:27017/webverse
+      DATABASE_URL: postgres://webverse:webverse_dev_password@postgres:5432/webverse
+    depends_on:
+      mongo: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:8
+    volumes: ["mongo_data:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: webverse
+      POSTGRES_USER: webverse
+      POSTGRES_PASSWORD: webverse_dev_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U webverse -d webverse"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  python-service:
+    build: ./services/python
+    expose: ["8001"]
+    restart: unless-stopped
+
+  java-service:
+    build: ./services/java
+    expose: ["8080"]
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  postgres_data:
